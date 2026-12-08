@@ -51,7 +51,6 @@ import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.EventListenerList;
 
-import jsky.util.Convert;
 
 /**
  * A slider widget that allows users to select a lower and upper bound.
@@ -651,6 +650,17 @@ public class RangeSlider extends JComponent implements MouseListener,
     }
 
     /**
+     * Format a slider bound: whole numbers without decimals, others with three, e.g. "65000", "-50", "0.500".
+     */
+    static String shortString (double value) {
+	if (Double.isNaN (value))
+	    return "0";
+	if (value == Math.rint (value) && Math.abs (value) < 1e18)
+	    return Long.toString ((long) value);
+	return String.format (java.util.Locale.ROOT, "%.3f", value);
+    }
+
+    /**
      * Updates the labels at the bottom of the widget.
      */
     private void drawLabels (Graphics2D g2, int lastW) {
@@ -681,8 +691,8 @@ public class RangeSlider extends JComponent implements MouseListener,
 	    lastCurStr = curStr;
 	}
 	g2.setColor (getForeground ());
-	g2.drawString (Convert.shortString (minLimit), 1, FONT_BOTTOM_Y);
-	String maxStr = Convert.shortString (maxLimit);
+	g2.drawString (shortString (minLimit), 1, FONT_BOTTOM_Y);
+	String maxStr = shortString (maxLimit);
 	g2.drawString (maxStr, w - 4 - fm.stringWidth (maxStr), FONT_BOTTOM_Y);
 	g2
 		.drawString (curStr, (w - fm.stringWidth (curStr)) / 2,

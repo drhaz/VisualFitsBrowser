@@ -4,7 +4,7 @@
 
 - JDK 11 or newer (the CI build uses Temurin 11). The code is compiled for
   Java 11, the minimum runtime.
-- [Apache Maven](https://maven.apache.org/) 3.6.3 or newer.
+- [Apache Maven](https://maven.apache.org/) 3.9 or newer.
 
 ## Build
 
@@ -38,18 +38,8 @@ mvn compile exec:java
 mvn test
 ```
 
-The test suite is small (JUnit 3). `FITSTextCommentSQLITEImpTest` exercises the
+The tests use JUnit 4 and need no display (they run headless). `FITSTextCommentSQLITEImpTest` exercises the
 comment database and writes a `temp.db` file into the working directory.
-
-## Libraries not on Maven Central
-
-The jsky libraries (`jsky-util`, `jsky-util-gui`, `jsky-coords`, version 3.0) are
-not available from Maven Central. They are stored in a file-based Maven repository
-in [`lib/`](https://github.com/drhaz/VisualFitsBrowser/tree/master/lib), which
-`pom.xml` declares as `local-maven-repo`. Nothing needs installing by hand.
-
-`lib/jsamp/` is a leftover: jsamp now comes from Maven Central
-(`uk.ac.starlink:jsamp`).
 
 ## Working in an IDE
 

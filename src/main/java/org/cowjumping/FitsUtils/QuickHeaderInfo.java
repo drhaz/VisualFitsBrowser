@@ -1,7 +1,5 @@
 package org.cowjumping.FitsUtils;
 
-import jsky.coords.DMS;
-import jsky.coords.HMS;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -100,8 +98,8 @@ public class QuickHeaderInfo {
             try {
                 // ra_ = Double.parseDouble(getStringValue(header, "CRVAL1"));
                 // dec_ = Double.parseDouble(getStringValue(header,"CRVAL2"));
-                ra_ = (float) new HMS(getStringValue(header, "RA")).getVal() * 15;
-                dec_ = (float) new DMS(getStringValue(header, "DEC")).getVal();
+                ra_ = (float) Sexagesimal.parseHours(getStringValue(header, "RA")) * 15;
+                dec_ = (float) Sexagesimal.parseDegrees(getStringValue(header, "DEC"));
 
             } catch (Exception e) {
                 ra_ = 0;
