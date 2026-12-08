@@ -8,6 +8,8 @@ Entries before 1.10.4 were reconstructed from the git history.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-08
+
 ### Changed
 - The jsky libraries are no longer used: RA/Dec are parsed by VisualFitsBrowser
   itself. The jar is 0.85 MB smaller, and building no longer needs the
