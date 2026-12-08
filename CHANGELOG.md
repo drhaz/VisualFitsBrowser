@@ -8,6 +8,43 @@ Entries before 1.10.4 were reconstructed from the git history.
 
 ## [Unreleased]
 
+### Added
+- Imexam `y` key: line profile along y.
+- Imexam `v` key: press at a start and an end position to plot a line profile
+  along the vector between them.
+- Imexam shows which image the data come from, e.g. `file.fits[SCI2]`.
+- Imexam can show counts in electrons, using the image's `GAIN` header keyword:
+  **Show counts in electrons** in the plot's context menu switches the plot and
+  the peak, sky, noise, flux and vector values in the text below.
+- **File → Terminate ds9 on exit**: closes the ds9 that VisualFitsBrowser
+  launched when VisualFitsBrowser exits. VisualFitsBrowser now keeps track of
+  that ds9 and does not launch a second one while it is running.
+- ds9 launched from VisualFitsBrowser uses zscale for every frame.
+- ds9 launched from VisualFitsBrowser loads an extension
+  (`~/.VisualFitsBrowser-ds9.tcl`) with which imexam reports the image under the
+  cursor in a mosaic.
+
+### Changed
+- Java 11 or newer is now required (was Java 8).
+- Imexam profile plots have labelled axes with values, and show counts (above
+  sky for star profiles) instead of values scaled from 0 to 1. They can be
+  zoomed with the mouse, and saved or copied from their context menu at four
+  times the screen resolution.
+- Imexam reads the image data from the FITS file that ds9 displays instead of
+  asking ds9 for a cutout, after checking the pixel value against ds9's. ds9 is
+  asked only if the file cannot be read.
+- Libraries updated: nom.tam FITS 1.17.0 → 1.23.1, JFreeChart 1.5.3 → 1.5.6,
+  sqlite-jdbc 3.41.2.2 → 3.54.1.0, log4j 2.25.5 → 2.26.1, commons-io 2.20.0 →
+  2.22.0, commons-cli 1.5.0 → 1.11.0, jsamp 1.3.9 → 1.3.10.
+
+### Fixed
+- Imexam on a mosaic used the data of the first image, wherever the key was
+  pressed.
+- Imexam failed near the edge of an image: cutouts are now clipped to the image.
+- Imexam works with 18 bit data. The image display wrapped values above 65535
+  around, the contrast slider ended at 65000, and the star analysis ignored
+  pixels above 65000 as saturated.
+
 ## [1.12.0] - 2026-10-28
 
 ### Added

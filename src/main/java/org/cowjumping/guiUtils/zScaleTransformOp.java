@@ -66,10 +66,14 @@ public class zScaleTransformOp implements BufferedImageOp {
 	public void setDimensions(int width, int height) {
 	}
 
-	public int filterUSHORT(int x, int y, short pixel16bit) {
+	/**
+	 * Map one pixel value to a colour. The value is used as is, so any data range
+	 * (16 bit, 18 bit, negative, floating point) works; NaN maps to the lowest
+	 * colour.
+	 */
+	public int filterValue(float value) {
 
-		int outValue = ((int) pixel16bit) & 0xffff;
-		outValue = (int) ((outValue + offset) * factor);
+		int outValue = (int) ((value + offset) * factor);
 		if (outValue < 0)
 			outValue = 0;
 		if (outValue > lookupSize - 1)
@@ -104,15 +108,17 @@ public class zScaleTransformOp implements BufferedImageOp {
 
 		setDimensions(width, height);
 
-		short[] inPixels = new short[width];
+		float[] inPixels = new float[width];
 		int[] outPixels = new int[width];
 		for (int y = 0; y < height; y++) {
 			// We try to avoid calling getRGB on images as it causes them to
 			// become unmanaged, causing horrible performance problems.
+			// getSamples works for any source data type; an unsigned short
+			// source is returned as its unsigned value.
 
-			srcRaster.getDataElements(0, y, width, 1, inPixels);
+			srcRaster.getSamples(0, y, width, 1, 0, inPixels);
 			for (int x = 0; x < width; x++)
-				outPixels[x] = filterUSHORT(x, y, inPixels[x]);
+				outPixels[x] = filterValue(inPixels[x]);
 			dstRaster.setDataElements(0, y, width, 1, outPixels);
 
 		}

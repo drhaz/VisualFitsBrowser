@@ -11,6 +11,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -54,6 +55,7 @@ public class ImageToolBoxPanel extends JPanel implements OTAFileListListener {
 
 	FITSHeaderInspection myImageInfoPanel = null;
 	ImexamDisplay myImexamDisplay = null;
+	private final ImexamController imexamController = new ImexamController(this);
 
 	private static final String INFOPANEL = "INFOVIEW";
 	private static final String IMEXAMPANEL = "IMEXAMVIEW";
@@ -111,16 +113,45 @@ public class ImageToolBoxPanel extends JPanel implements OTAFileListListener {
 	public void pushImageBufferSelection(Vector<ImageContainer> imageList) {
 		if (this.myMultiPanel.getTopComponent().equals(IMEXAMPANEL) && imageList != null && imageList.size() == 1) {
 
-			if (VisualFitsBrowserApp.lastimexamKey.equalsIgnoreCase("r")) {
+			String key = imexamController.getLastKey();
+			if (key == null) {
+				this.myImexamDisplay.repeatStarPlotMode();
+			} else if (key.equalsIgnoreCase("r")) {
 				this.myImexamDisplay.setOneDPlotMode(OneDPlotModes.RADIAL);
-			} else if (VisualFitsBrowserApp.lastimexamKey.equalsIgnoreCase("x")) {
+			} else if (key.equalsIgnoreCase("x")) {
 				this.myImexamDisplay.setOneDPlotMode(OneDPlotModes.LINE_X);
+			} else if (key.equalsIgnoreCase("y")) {
+				this.myImexamDisplay.setOneDPlotMode(OneDPlotModes.LINE_Y);
+			} else if (key.equalsIgnoreCase("v")) {
+				double[] v = imexamController.getLastVector();
+				this.myImexamDisplay.setOneDPlotMode(OneDPlotModes.VECTOR);
+				this.myImexamDisplay.setVector(v[0], v[1], v[2], v[3]);
+			} else {
+				this.myImexamDisplay.repeatStarPlotMode();
 			}
 
 			this.myImexamDisplay.setImageContainer(imageList);
 			return;
 		}
 
+	}
+
+	/**
+	 * Show a message in the imexam display, if it is showing, e.g. that a key press could not be evaluated.
+	 */
+	public void pushImexamMessage(final String message) {
+		SwingUtilities.invokeLater(new Runnable() {
+			public void run() {
+				if (myMultiPanel.getTopComponent().equals(IMEXAMPANEL)) {
+					myImexamDisplay.showMessage(message);
+				}
+			}
+		});
+	}
+
+	/** Handles ds9 imexam key presses for the imexam display. */
+	public ImexamController getImexamController() {
+		return imexamController;
 	}
 
 	/**
@@ -157,7 +188,7 @@ public class ImageToolBoxPanel extends JPanel implements OTAFileListListener {
 
 			public void actionPerformed(ActionEvent arg0) {
 
-				SAMPUtilities.getDS9imexam("imexam");
+				ImexamController.requestKeyPress();
 				myMultiPanel.setTopComponent(IMEXAMPANEL);
 
 			}

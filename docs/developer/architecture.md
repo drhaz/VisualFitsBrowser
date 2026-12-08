@@ -44,6 +44,20 @@ client. Calls that need an answer (`ds9.get`, e.g. imexam) are
 sent with a tag such as `imexam` or `imagecutout`; the response handlers
 registered in `VisualFitsBrowserApp.initSampHub` dispatch on that tag.
 
+**Imexam.** `ImexamController` asks ds9 for key presses with
+`Ds9ImexamEvent.IEXAM_MACRO`, which replies with the key, position, pixel value
+and file name. `ImexamDataLocator` finds the image in the file, checking ds9's
+pixel value against the file, and reads the cutout with `FitsImageFile`
+(nom.tam; compressed images are decompressed whole, because nom.tam's tile
+reader restores dithered quantized data wrongly). Only if the file cannot be
+used is the cutout requested from ds9 (`data image …`, tag `imagecutout`).
+ds9's `$filename` names the first image of a mosaic; the ds9 extension
+`resources/ds9/vfb-ds9-patch.tcl`, which `SAMPUtilities.launchds9` loads with
+`-source`, adds `$filename(cursor)` for the image under the cursor. It relies on
+ds9 internals (`ParseFilenameMacro`, the `iexam` array); a ds9 without it leaves
+`(cursor)` in the reply, which `Ds9ImexamEvent.isCursorFileName` detects. SAMP
+cannot load the extension: ds9 refuses `tcl` and `source` over SAMP.
+
 **Comments.** Editing the comment cell calls `FitsFileEntry.writeBackMetaInformation`,
 which hands the entry to the static `FitsCommentInterface`. The SQLite
 implementation writes on a background thread.

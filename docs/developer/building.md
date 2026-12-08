@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-- JDK 11 or newer (the CI build uses Temurin 11). The code is compiled for Java 8,
-  so the resulting jar also runs on a Java 8 runtime.
-- [Apache Maven](https://maven.apache.org/) 3.6 or newer.
+- JDK 11 or newer (the CI build uses Temurin 11). The code is compiled for
+  Java 11, the minimum runtime.
+- [Apache Maven](https://maven.apache.org/) 3.6.3 or newer.
 
 ## Build
 

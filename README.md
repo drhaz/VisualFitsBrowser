@@ -16,7 +16,7 @@ generate a PDF log sheet via a local LaTeX installation.
 
 ## Requirements
 
-- Java 8 or newer
+- Java 11 or newer
 - [SAOImage ds9](https://sites.google.com/cfa.harvard.edu/saoimageds9) (recommended, for image display)
 - `pdflatex` (optional, for PDF log sheets)
 

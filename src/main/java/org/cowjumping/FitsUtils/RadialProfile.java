@@ -66,6 +66,9 @@ public class RadialProfile {
     } else if (plotMode == OneDPlotModes.LINE_X) {
       int y = (int) Math.round(this.ycenter);
       boundary = new Rectangle(1, y - 2, gs.getImageDimX() - 2, 5);
+    } else if (plotMode == OneDPlotModes.LINE_Y) {
+      int x = (int) Math.round(this.xcenter);
+      boundary = new Rectangle(x - 2, 1, 5, gs.getImageDimY() - 2);
     } else {
       myLogger.error("update: Unsupported plot mode: " + plotMode);
       return;
@@ -95,6 +98,59 @@ public class RadialProfile {
     updateCenter(xcenter, ycenter);
     loadFromImage(gs, boundary, thres, plotMode);
 
+  }
+
+  /**
+   * Generate a line profile along the vector from (x1,y1) to (x2,y2), given in
+   * pixel coordinates of the image buffer. The image is sampled once per pixel
+   * length along the vector using bilinear interpolation. The radius of each
+   * sample is its distance from the start point (in binned pixels); samples
+   * that fall outside the image are skipped.
+   */
+  public void updateVector(ImageContainer gs, double x1, double y1, double x2, double y2) {
+
+    int dimX = gs.getImageDimX();
+    int dimY = gs.getImageDimY();
+    double dx = x2 - x1;
+    double dy = y2 - y1;
+    double length = Math.sqrt(dx * dx + dy * dy);
+    int nSamples = (int) Math.ceil(length) + 1;
+
+    float[] mradius = new float[nSamples];
+    float[] mvalue = new float[nSamples];
+    int count = 0;
+
+    for (int ii = 0; ii < nSamples; ii++) {
+      double f = nSamples > 1 ? (double) ii / (nSamples - 1) : 0;
+      double x = x1 + f * dx;
+      double y = y1 + f * dy;
+
+      int ix = (int) Math.floor(x);
+      int iy = (int) Math.floor(y);
+      if (ix < 0 || iy < 0 || ix >= dimX || iy >= dimY)
+        continue;
+      // At the last row / column there is no neighbour to interpolate with.
+      int ix1 = Math.min(ix + 1, dimX - 1);
+      int iy1 = Math.min(iy + 1, dimY - 1);
+      double fx = x - ix;
+      double fy = y - iy;
+
+      float[] b = gs.rawImageBuffer;
+      double v = (1 - fx) * (1 - fy) * b[iy * dimX + ix] + fx * (1 - fy) * b[iy * dimX + ix1]
+          + (1 - fx) * fy * b[iy1 * dimX + ix] + fx * fy * b[iy1 * dimX + ix1];
+
+      double t1 = f * dx * gs.getBinningX();
+      double t2 = f * dy * gs.getBinningY();
+      mradius[count] = (float) Math.sqrt(t1 * t1 + t2 * t2);
+      mvalue[count] = (float) v;
+      count++;
+    }
+
+    this.radius = new float[count];
+    System.arraycopy(mradius, 0, this.radius, 0, count);
+    this.value = new float[count];
+    System.arraycopy(mvalue, 0, this.value, 0, count);
+    this.error = null;
   }
 
   public int getNElements() {
@@ -239,6 +295,8 @@ public class RadialProfile {
           if (plotMode == OneDPlotModes.LINE_X) {
 
             radius[count] = (float) Math.abs(t1);
+          } else if (plotMode == OneDPlotModes.LINE_Y) {
+            radius[count] = (float) Math.abs(t2);
           } else if (plotMode == OneDPlotModes.RADIAL) {
             radius[count] = (float) Math.sqrt(t1 * t1 + t2 * t2);
           }

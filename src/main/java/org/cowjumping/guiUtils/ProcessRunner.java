@@ -142,12 +142,22 @@ public class ProcessRunner {
      * @return true if the program was started.
      */
     public static boolean launch(List<String> command, File workingDir, final Logger log) {
+        return launchProcess(command, workingDir, log) != null;
+    }
+
+    /**
+     * As {@link #launch(List, File, Logger)}, but return the started process, so that the caller can watch or
+     * end it.
+     *
+     * @return the process, or null if the program could not be started.
+     */
+    public static Process launchProcess(List<String> command, File workingDir, final Logger log) {
         final Process proc;
         try {
             proc = start(command, workingDir, log);
         } catch (IOException e) {
             log.error("Could not start " + command + ": " + e.getMessage());
-            return false;
+            return null;
         }
         Thread t = new Thread(new Runnable() {
             public void run() {
@@ -156,7 +166,7 @@ public class ProcessRunner {
         }, "Output of " + command.get(0));
         t.setDaemon(true);
         t.start();
-        return true;
+        return proc;
     }
 
     private static Process start(List<String> command, File workingDir, Logger log) throws IOException {

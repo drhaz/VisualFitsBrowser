@@ -14,12 +14,12 @@ import java.util.Map.Entry;
 
 @SuppressWarnings("serial")
 /**
- * A data container to hold a 16 bit unsigned image plus descriptors, designed
+ * A data container to hold an image plus descriptors, designed
  * to allow fast handling of fitslike images packages.
  *
- * Images are internally stored in an short[] buffer, and should be interpreted
- * for display as a USHORT Buffered image type. The class holds information
- * about the image x and y dimensions.
+ * Images are internally stored in a float[] buffer, so they are not limited to
+ * 16 bit unsigned data. The class holds information about the image x and y
+ * dimensions.
  *
  * Metadata are is stored in a Java HashTable, but a series of
  * default setter/getter access methods are declared to enforce conventions in
@@ -252,39 +252,57 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
         Vector<Float> xc = new Vector<Float>();
         Vector<Float> yc = new Vector<Float>();
         log.info ("Loading file");
+        int skipped = 0;
         try {
-
-            while (listOfPixelValues.ready()) {
-                String line = listOfPixelValues.readLine();
-                if (line.length() > 4) {
-                    StringTokenizer st = new StringTokenizer(line, "+=';, ");
+            // Lines are "x,y = value". ds9 lists positions outside the image without a value: skip those.
+            String line;
+            while ((line = listOfPixelValues.readLine()) != null) {
+                StringTokenizer st = new StringTokenizer(line, "+=';, ");
+                if (st.countTokens() < 3) {
+                    if (!line.trim().isEmpty())
+                        skipped++;
+                    continue;
+                }
+                try {
                     Float x = Float.parseFloat(st.nextToken());
                     Float y = Float.parseFloat(st.nextToken());
                     Float d = Float.parseFloat(st.nextToken());
-                   // System.out.println(x + " " + y + " " + d);
                     pv.add(d);
-                    xc.add (x);
-                    yc.add (y);
+                    xc.add(x);
+                    yc.add(y);
+                } catch (NumberFormatException e) {
+                    skipped++;
                 }
             }
 
         } catch (Exception e) {
-            log.error("While parsing output from imexam: " + e.getMessage() + " Data were: " + listOfPixelValues);
+            log.error("While reading image cutout from ds9: " + e.getMessage());
         }
+        if (skipped > 0)
+            log.debug("Skipped " + skipped + " positions without a pixel value in the ds9 image cutout");
 
-        double size = Math.sqrt(pv.size());
-        if (size * size != pv.size()) {
-            log.error ("Image dimension does not fit! " + size + " "  + pv.size());
+        if (pv.isEmpty()) {
+            log.error("No pixel values in the image cutout from ds9.");
             return;
         }
 
+        // ds9 sends only the pixels inside the image: near an edge the cutout is not square.
+        float minx = Collections.min(xc);
+        float maxx = Collections.max(xc);
+        float miny = Collections.min(yc);
+        float maxy = Collections.max(yc);
+        int dimX = (int) (maxx - minx) + 1;
+        int dimY = (int) (maxy - miny) + 1;
+        if ((long) dimX * dimY != pv.size()) {
+            log.error("Image cutout from ds9 is not rectangular: " + pv.size() + " values for " + dimX + " x " + dimY
+                    + " pixels");
+            return;
+        }
 
-        log.debug ("Got imexam image dimension " + size);
-        this.imageDimX = (int) size;
-        this.imageDimY = (int) size;
+        log.debug("Got ds9 image cutout of " + dimX + " x " + dimY + " pixels");
+        this.imageDimX = dimX;
+        this.imageDimY = dimY;
 
-        float minx = xc.parallelStream().min(Comparator.comparing(p -> ((Float) p))).get();
-        float miny = yc.parallelStream().min(Comparator.comparing(p -> ((Float) p))).get();
         this.setWindow_Offset_X((short) minx);
         this.setWindow_Offset_Y((short) miny);
 
@@ -349,10 +367,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     }
 
     public double getPixel(int i) {
-        double v = rawImageBuffer[i];
-        if (v < 0)
-            v += Short.MAX_VALUE * 2;
-        return v;
+        return rawImageBuffer[i];
     }
 
     public double getPixel(int x, int y) {
@@ -360,16 +375,8 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
         return getPixel(y * this.getImageDimX() + x);
     }
 
-    protected static int clamp(int value) {
-        if (value < 0)
-            return 0;
-        if (value > 65535)
-            return 65535;
-        return value;
-    }
-
     public void setPixel(int i, double v) {
-        this.rawImageBuffer[i] = (short) (clamp(i) & 0xFFFF);
+        this.rawImageBuffer[i] = (float) v;
     }
 
     public void setPixel(int x, int y, double v) {
@@ -633,6 +640,11 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
         return ((Float) o);
     }
 
+    /** True if the gain is known; otherwise getGain() returns 1. */
+    public boolean hasGain() {
+        return MetaInfo.get(Header.GAIN.hash) != null;
+    }
+
     public void setGain(Float b) {
 
         MetaInfo.put(Header.GAIN.hash, Header.GAIN.myClass.cast(b));
@@ -702,14 +714,14 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
 
         Object o = MetaInfo.get(Header.CYCLE.hash);
         if (o == null)
-            return new Integer(-1);
+            return Integer.valueOf(-1);
         return (Integer) Header.CYCLE.myClass.cast(o);
     }
 
     public Integer getNGuideStars() {
         Object o = MetaInfo.get(Header.NGUIDESTARS.hash);
         if (o == null)
-            return new Integer(-1);
+            return Integer.valueOf(-1);
         return (Integer) Header.NGUIDESTARS.myClass.cast(o);
 
     }
@@ -731,7 +743,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getCenterX() {
         Object o = MetaInfo.get(Header.CENTER_X.hash);
         if (o == null)
-            return new Float(-1);
+            return Float.valueOf(-1);
         return (Float) Header.CENTER_X.myClass.cast(o);
     }
 
@@ -742,7 +754,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getCenterY() {
         Object o = MetaInfo.get(Header.CENTER_Y.hash);
         if (o == null)
-            return new Float(-1);
+            return Float.valueOf(-1);
         return (Float) Header.CENTER_Y.myClass.cast(o);
     }
 
@@ -756,7 +768,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getPeakX() {
         Object o = MetaInfo.get(Header.PEAK_X.hash);
         if (o == null)
-            return new Float(-1);
+            return Float.valueOf(-1);
         return (Float) Header.PEAK_X.myClass.cast(o);
     }
 
@@ -767,7 +779,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getPeakY() {
         Object o = MetaInfo.get(Header.PEAK_Y.hash);
         if (o == null)
-            return new Float(-1);
+            return Float.valueOf(-1);
         return (Float) Header.PEAK_Y.myClass.cast(o);
     }
 
@@ -782,7 +794,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getBackground() {
         Object o = MetaInfo.get(Header.BACKGROUND.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.BACKGROUND.myClass.cast(o);
     }
 
@@ -793,7 +805,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getBackNoise() {
         Object o = MetaInfo.get(Header.BACKNOISE.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.BACKNOISE.myClass.cast(o);
     }
 
@@ -804,7 +816,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getOVNoise() {
         Object o = MetaInfo.get(Header.OVNOISE.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.OVNOISE.myClass.cast(o);
     }
 
@@ -815,7 +827,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getSUBOVLevel() {
         Object o = MetaInfo.get(Header.SUBOVLEVEL.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.SUBOVLEVEL.myClass.cast(o);
     }
 
@@ -826,7 +838,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public int getBZERO() {
         Object o = MetaInfo.get(Header.BZERO.hash);
         if (o == null)
-            return new Integer(0);
+            return Integer.valueOf(0);
         return (Integer) Header.BZERO.myClass.cast(o);
     }
 
@@ -837,7 +849,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getOVLevel() {
         Object o = MetaInfo.get(Header.OVLEVEL.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.OVLEVEL.myClass.cast(o);
     }
 
@@ -849,14 +861,14 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getFWHM_X() {
         Object o = MetaInfo.get(Header.FWHM_X.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.FWHM_X.myClass.cast(o);
     }
 
     public Float getFWHM_X_sec() {
         Object o = MetaInfo.get(Header.FWHM_X.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return ((Float) (Header.FWHM_X.myClass.cast(o)) * getBinningX() * 0.11f);
     }
 
@@ -868,7 +880,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getFWHM_Y() {
         Object o = MetaInfo.get(Header.FWHM_Y.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.FWHM_Y.myClass.cast(o);
     }
 
@@ -880,14 +892,14 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getPeak() {
         Object o = MetaInfo.get(Header.PEAK.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.PEAK.myClass.cast(o);
     }
 
     public double getSN() {
         Object o = MetaInfo.get(Header.SN.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.SN.myClass.cast(o);
     }
 
@@ -898,7 +910,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Integer getID() {
         Object o = MetaInfo.get(Header.ID.hash);
         if (o == null)
-            return (new Integer(-1));
+            return (Integer.valueOf(-1));
         return (Integer) Header.ID.myClass.cast(o);
     }
 
@@ -910,7 +922,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Long getGAIAID() {
         Object o = MetaInfo.get(Header.GAIAID.hash);
         if (o == null)
-            return (new Long(-1));
+            return (Long.valueOf(-1));
         return (Long) Header.GAIAID.myClass.cast(o);
     }
 
@@ -921,7 +933,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
     public Float getFlux() {
         Object o = MetaInfo.get(Header.FLUX.hash);
         if (o == null)
-            return new Float(0);
+            return Float.valueOf(0);
         return (Float) Header.FLUX.myClass.cast(o);
     }
 
@@ -1007,7 +1019,7 @@ public class ImageContainer implements Serializable, Comparable<ImageContainer> 
             }
 
             if (h.myClass.equals(Float.class)) {
-                o = new Float(Double.parseDouble(value));
+                o = Float.valueOf((float) Double.parseDouble(value));
             }
 
             if (h.myClass.equals(Boolean.class)) {

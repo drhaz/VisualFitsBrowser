@@ -63,6 +63,20 @@ public class ZScaleSelectorComponent extends JPanel implements ChangeListener,
 	 */
 	private double faintRange = 2000;
 
+	/** Upper end of the slider for 16 bit data. */
+	static final double RANGE_16BIT = 65000;
+
+	/**
+	 * Current slider bounds outside the faint range. They follow the z-range
+	 * that is set, so 18 bit (or negative) data fit on the slider.
+	 */
+	private double lowerBound = 0;
+	private double upperBound = RANGE_16BIT;
+
+	/** Bounds the slider currently has. */
+	private double sliderMin = 0;
+	private double sliderMax = RANGE_16BIT;
+
 	/**
 	 * A List of zScaleListeners to be notified upon changes
 	 * 
@@ -99,7 +113,7 @@ public class ZScaleSelectorComponent extends JPanel implements ChangeListener,
 
 			masterBox.add(hBox);
 
-			ZScaleSlider = new RangeSlider("", 0, 65000);
+			ZScaleSlider = new RangeSlider("", 0, RANGE_16BIT);
 
 			ZScaleSlider.setPreferredSize(new Dimension(dimX, dimY));
 			ZScaleSlider.addChangeListener(this);
@@ -197,11 +211,36 @@ public class ZScaleSelectorComponent extends JPanel implements ChangeListener,
 
 	}
 
+	/**
+	 * The slider's upper end for a z-range that ends at z2: 65000 for 16 bit
+	 * data, otherwise the next 2^n - 1, e.g. 262143 for 18 bit data.
+	 */
+	static double upperBoundFor(double z2) {
+		if (!(z2 > RANGE_16BIT) || Double.isInfinite(z2))
+			return RANGE_16BIT;
+		double bound = 65536;
+		while (bound - 1 < z2)
+			bound *= 2;
+		return bound - 1;
+	}
+
+	private void applySliderBounds(double min, double max) {
+		if (min == sliderMin && max == sliderMax)
+			return;
+		sliderMin = min;
+		sliderMax = max;
+		ZScaleSlider.setBounds(min, max);
+	}
+
 	public void setZScale(int z1, int z2, boolean updateClient) {
+		lowerBound = Math.min(0, z1);
+		upperBound = upperBoundFor(z2);
+
 		if (z2 <= this.faintRange)
 			this.FaintStar.setSelected(true);
 		else
 			this.FaintStar.setSelected(false);
+		applySliderBounds(lowerBound, FaintStar.isSelected() ? faintRange : upperBound);
 
 		ZScaleSlider.setValues(z1, z2);
 		this.LastZScale.get(this.currentImageMode).setLocation(z1, z2);
@@ -234,7 +273,7 @@ public class ZScaleSelectorComponent extends JPanel implements ChangeListener,
 			if (e.getStateChange() == ItemEvent.SELECTED) {
 				double result[] = ZScaleSlider.getMinMaxValues();
 
-				ZScaleSlider.setBounds(0, faintRange);
+				applySliderBounds(lowerBound, faintRange);
 				if (result[0] < faintRange && result[1] < faintRange)
 					ZScaleSlider.setValues(result[0], result[1]);
 
@@ -242,7 +281,7 @@ public class ZScaleSelectorComponent extends JPanel implements ChangeListener,
 
 				double result[] = ZScaleSlider.getMinMaxValues();
 
-				ZScaleSlider.setBounds(0, 65000);
+				applySliderBounds(lowerBound, upperBound);
 
 				ZScaleSlider.setValues(result[0], result[1]);
 			}

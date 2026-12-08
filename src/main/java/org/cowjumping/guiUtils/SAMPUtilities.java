@@ -19,7 +19,11 @@ import org.cowjumping.FitsUtils.funpackwrapper;
 
 import javax.swing.*;
 import java.io.File;
+import java.util.List;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -252,26 +256,72 @@ public class SAMPUtilities {
     }
 
 
-    public static void getDS9imexam (String callbackIdentifier) {
-        log.debug ("SAMP: requesting imexam");
-        sendCallbackDS9 (String.format("iexam key coordinate image"), callbackIdentifier);
-
+    /**
+     * Ask ds9 to wait for an imexam key press, and to reply as the iexam command requests, e.g.
+     * "iexam key coordinate image".
+     */
+    public static void getDS9imexam(String callbackIdentifier, String iexamCommand) {
+        log.debug("SAMP: requesting imexam: " + iexamCommand);
+        sendCallbackDS9(iexamCommand, callbackIdentifier);
     }
 
+    /** The ds9 extension that VisualFitsBrowser loads into ds9 it launches, as a class path resource. */
+    private static final String DS9_PATCH_RESOURCE = "/resources/ds9/vfb-ds9-patch.tcl";
+
+    /**
+     * Where the ds9 extension is written for ds9 to load it; also usable with "ds9 -source" by users who start ds9
+     * themselves.
+     */
+    public static final File DS9_PATCH_FILE = new File(System.getProperty("user.home"), ".VisualFitsBrowser-ds9.tcl");
+
+    /**
+     * Launch ds9, connected to SAMP, with zscale, and with VisualFitsBrowser's extension, which lets imexam report the image under
+     * the cursor in a mosaic (see vfb-ds9-patch.tcl).
+     */
     public static void launchds9(String pathToBinary) {
 
         if (pathToBinary == null) {
             pathToBinary = searchds9Binary();
         }
 
-        if (pathToBinary != null)
-
-            ProcessRunner.launch(ProcessRunner.command(pathToBinary, "-samp", "connect"), null, log);
-
-        else
-
+        if (pathToBinary == null) {
             log.warn("No ds9 binary identified to launch!");
+            return;
+        }
 
+        Ds9Process.launch(ds9Command(pathToBinary, writeDs9Patch(DS9_PATCH_FILE) ? DS9_PATCH_FILE : null));
+    }
+
+    /**
+     * The command line to launch ds9: connected to SAMP, with zscale as the scale limits of every frame, and with
+     * VisualFitsBrowser's extension if one is given.
+     *
+     * @param patchFile the extension to load, or null for none.
+     */
+    static List<String> ds9Command(String pathToBinary, File patchFile) {
+        if (patchFile != null)
+            return ProcessRunner.command(pathToBinary, "-samp", "connect", "-zscale", "-source",
+                    patchFile.getAbsolutePath());
+        return ProcessRunner.command(pathToBinary, "-samp", "connect", "-zscale");
+    }
+
+    /**
+     * Write the ds9 extension to a file, replacing an older version.
+     *
+     * @return true if the file was written.
+     */
+    static boolean writeDs9Patch(File target) {
+        try (InputStream in = SAMPUtilities.class.getResourceAsStream(DS9_PATCH_RESOURCE)) {
+            if (in == null) {
+                log.warn("ds9 extension " + DS9_PATCH_RESOURCE + " is missing from the class path.");
+                return false;
+            }
+            Files.copy(in, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException e) {
+            log.warn("Cannot write the ds9 extension to " + target + ": " + e.getMessage());
+            return false;
+        }
     }
 
     public synchronized static String searchds9Binary() {

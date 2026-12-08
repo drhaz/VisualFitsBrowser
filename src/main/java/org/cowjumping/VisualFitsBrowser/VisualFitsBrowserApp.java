@@ -3,8 +3,8 @@ package org.cowjumping.VisualFitsBrowser;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.DefaultParser;
-import org.apache.commons.cli.HelpFormatter;
 import org.apache.commons.cli.Options;
+import org.apache.commons.cli.help.HelpFormatter;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -16,10 +16,12 @@ import org.astrogrid.samp.client.HubConnection;
 import org.astrogrid.samp.client.ResponseHandler;
 import org.cowjumping.FitsUtils.ImageContainer;
 import org.cowjumping.VisualFitsBrowser.ImageActions.ImageToolBoxPanel;
+import org.cowjumping.VisualFitsBrowser.ImageActions.ImexamController;
 import org.cowjumping.VisualFitsBrowser.util.Filelist2Latex;
 import org.cowjumping.VisualFitsBrowser.util.FitsFileEntry;
 import org.cowjumping.guiUtils.GUIConsts;
 import org.cowjumping.guiUtils.Preferences;
+import org.cowjumping.guiUtils.Ds9Process;
 import org.cowjumping.guiUtils.SAMPUtilities;
 
 import javax.swing.*;
@@ -48,6 +50,7 @@ public class VisualFitsBrowserApp extends JFrame {
 
     private final static String PROP_AUTODISPLAY = VisualFitsBrowserApp.class.getCanonicalName() + ".AUTODISPLAY";
     private final static String PROP_DS9EXEC = VisualFitsBrowserApp.class.getCanonicalName() + ".DS9EXEC";
+    private final static String PROP_TERMINATEDS9 = VisualFitsBrowserApp.class.getCanonicalName() + ".TERMINATEDS9ONEXIT";
     private final static String PROP_BEEPONNEWIMAGE = VisualFitsBrowserApp.class.getCanonicalName() + ".BEEPONNEWIMAGE";
 
     /** Where the user documentation (built from docs/ in the repository) is published. */
@@ -59,7 +62,6 @@ public class VisualFitsBrowserApp extends JFrame {
     private static FileBrowserPanel mBrowserPanel;
     private static ImageToolBoxPanel mToolBoxPanel = null;
     private static JFrame ToolBoxFrame = null;
-    public static String lastimexamKey = null;
 
     /**
      * A singleton file browser application
@@ -146,6 +148,11 @@ public class VisualFitsBrowserApp extends JFrame {
             }
         }, "VisualFitsBrowser shutdown"));
 
+    }
+
+    /** True if the ds9 that VisualFitsBrowser started is to be terminated when VisualFitsBrowser exits. */
+    private static boolean isTerminateDs9OnExit() {
+        return Boolean.parseBoolean(Preferences.thePreferences.getProperty(PROP_TERMINATEDS9, "false"));
     }
 
     /** Set the main window to the width saved at the last exit, if any. */
@@ -286,6 +293,20 @@ public class VisualFitsBrowserApp extends JFrame {
                     Preferences.thePreferences.setProperty(PROP_AUTODISPLAY, auto + "");
                 }
 
+            });
+            menu.add(menuItem);
+        }
+
+        {
+            menuItem = new JCheckBoxMenuItem("Terminate ds9 on exit");
+            menuItem.setToolTipText("When VisualFitsBrowser exits, also end the ds9 it started. "
+                    + "A ds9 started in another way is left running.");
+            menuItem.setSelected(isTerminateDs9OnExit());
+            menuItem.addItemListener(new ItemListener() {
+                public void itemStateChanged(ItemEvent e) {
+                    boolean terminate = ((JCheckBoxMenuItem) e.getSource()).getState();
+                    Preferences.thePreferences.setProperty(PROP_TERMINATEDS9, terminate + "");
+                }
             });
             menu.add(menuItem);
         }
@@ -454,8 +475,6 @@ public class VisualFitsBrowserApp extends JFrame {
                 super.mouseClicked(e);
                 if (e.getClickCount() == 2) {
                     if (!ds9Label.isEnabled()) {
-                        System.out.println("DS9 label double clicked");
-
                         ds9Label.setEnabled(true);
                         SAMPUtilities.launchds9(
                                 Preferences.thePreferences.getProperty(PROP_DS9EXEC, SAMPUtilities.searchds9Binary()));
@@ -485,6 +504,7 @@ public class VisualFitsBrowserApp extends JFrame {
                 while (!Thread.currentThread().isInterrupted()) {
 
                     final boolean ds9Status = SAMPUtilities.isClientAvailable(SAMPUtilities.DS9IDString);
+                    final long ds9Pid = Ds9Process.getPid();
 
                     FileBrowserPanel panel = getmBrowserPanel();
                     File dir = panel != null ? panel.mRootDirectory : null;
@@ -494,6 +514,13 @@ public class VisualFitsBrowserApp extends JFrame {
                     SwingUtilities.invokeLater(new Runnable() {
                         public void run() {
                             ds9Label.setEnabled(ds9Status);
+                            if (ds9Pid > 0)
+                                ds9Label.setToolTipText("ds9 started by VisualFitsBrowser is running (pid " + ds9Pid
+                                        + ").");
+                            else if (ds9Status)
+                                ds9Label.setToolTipText("ds9 is connected.");
+                            else
+                                ds9Label.setToolTipText("Double-click to launch ds9.");
 
                             // getTotalSpace() is 0 if the directory does not exist or cannot be queried.
                             if (total > 0) {
@@ -545,8 +572,8 @@ public class VisualFitsBrowserApp extends JFrame {
     }
 
     /**
-     * Save settings and shut down. Called by File → Exit and on closing the window, and again by the shutdown hook;
-     * only the first call does anything.
+     * Save settings, terminate ds9 if so set, and shut down. Called by File → Exit and on closing the window, and
+     * again by the shutdown hook; only the first call does anything.
      */
     private synchronized void onExit() {
         if (exited)
@@ -560,6 +587,8 @@ public class VisualFitsBrowserApp extends JFrame {
             getmBrowserPanel().saveColumnWidths();
         Preferences.thePreferences.storeWindowLocation(VisualFitsBrowserApp.ToolBoxFrame, PROP_WINDOWLOCATION_TOOLBOX);
         Preferences.thePreferences.save();
+        if (isTerminateDs9OnExit())
+            Ds9Process.terminate();
         SAMPUtilities.onExit();
         FitsFileEntry.onExit(); // this shuts down the user comment database
     }
@@ -593,23 +622,7 @@ public class VisualFitsBrowserApp extends JFrame {
                     myLogger.info(String.format("Message has responderid %s, tag %s", responderID, tag));
 
                     if (tag.equalsIgnoreCase("imexam"))
-                        try {
-                            String myresult = (String) msg.getResult().get("value");
-                            StringTokenizer tok = new StringTokenizer(myresult);
-                            String key = tok.nextToken();
-                            String x = tok.nextToken();
-                            String y = tok.nextToken();
-                            int xce = (int) Math.round(Double.parseDouble(x));
-                            int yce = (int) Math.round(Double.parseDouble(y));
-                            myLogger.info(String.format("imexam response: key %s x %s y %s", key, x, y));
-                            if (!key.equalsIgnoreCase("Q")) {
-                                SAMPUtilities.getDS9ImageCutout("imagecutout", xce, yce, 50);
-                                VisualFitsBrowserApp.lastimexamKey = key;
-                            }
-                        } catch (Exception e) {
-
-                            myLogger.error("While processing imexam request: ", e);
-                        }
+                        mToolBoxPanel.getImexamController().handleReply((String) msg.getResult().get("value"));
 
                     if (tag.equalsIgnoreCase("imagecutout"))
 
@@ -619,17 +632,23 @@ public class VisualFitsBrowserApp extends JFrame {
                                     new InputStreamReader(new URL(url).openStream()));
 
                             ImageContainer im = new ImageContainer(reader);
-                            Vector<ImageContainer> v = new Vector<ImageContainer>();
-                            v.add(im);
-
-                            mToolBoxPanel.pushImageBufferSelection(v);
+                            if (im.rawImageBuffer != null) {
+                                Vector<ImageContainer> v = new Vector<ImageContainer>();
+                                v.add(im);
+                                mToolBoxPanel.pushImageBufferSelection(v);
+                            } else {
+                                mToolBoxPanel.pushImexamMessage("Could not read the image cutout from ds9.");
+                            }
                         } catch (Exception e) {
                             myLogger.error(
                                     "Something wrong with response for imexam: cannot get all the tokens " + result, e);
                         } finally {
-                            SAMPUtilities.getDS9imexam("imexam");
+                            ImexamController.requestKeyPress();
                         }
 
+                } else {
+                    myLogger.warn(String.format("ds9 reports an error for %s: %s", tag,
+                            msg.getErrInfo() == null ? "(no details)" : msg.getErrInfo().getErrortxt()));
                 }
 
             }
@@ -647,9 +666,13 @@ public class VisualFitsBrowserApp extends JFrame {
             CommandLine cmd = parser.parse(options, args);
 
             if (cmd.hasOption("h")) {
-                new HelpFormatter().printHelp("java -jar VisualFitsBrowser-<version>-jar-with-dependencies.jar"
-                        + " [options] [directory]", "Opens the given directory, or else the directory opened last.",
-                        options, null);
+                try {
+                    HelpFormatter.builder().setShowSince(false).get().printHelp(
+                            "java -jar VisualFitsBrowser-<version>-jar-with-dependencies.jar [options] [directory]",
+                            "Opens the given directory, or else the directory opened last.", options, null, false);
+                } catch (java.io.IOException e) {
+                    System.err.println("Could not print the help: " + e.getMessage());
+                }
                 System.exit(0);
             }
 

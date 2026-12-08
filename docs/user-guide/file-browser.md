@@ -96,6 +96,7 @@ are added. If new files do not appear, set
 | Shift + double-click | Uncompress with `funpack` first, then display |
 | **File → Send all selected to ds9** (`Alt+A`) | Clear all ds9 frames, load each selected image into its own frame, and lock scale, colour bar and frame alignment across frames |
 | **File → Auto display new image in ds9** | Every newly arriving image is shown in ds9 automatically, about one second after it appears |
+| **File → Terminate ds9 on exit** | When VisualFitsBrowser exits, also close the ds9 it launched (see [Connecting ds9](../installation.md#connecting-ds9)); off by default |
 
 Multi-extension (mosaic) FITS files are loaded as mosaics automatically.
 

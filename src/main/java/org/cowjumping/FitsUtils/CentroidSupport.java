@@ -128,6 +128,10 @@ public class CentroidSupport {
             window = new Rectangle((int) (xce - fitRangeSigma * gs.getFWHM_X()), (int) (yce - 2),
                     (int) (2 * fitRangeSigma * gs.getFWHM_X()) + 1,
                     5);
+        } else if (plotMode == OneDPlotModes.LINE_Y) {
+            window = new Rectangle((int) (xce - 2), (int) (yce - fitRangeSigma * gs.getFWHM_Y()),
+                    5,
+                    (int) (2 * fitRangeSigma * gs.getFWHM_Y()) + 1);
         } else {
             myLogger.error("gaussianFitFWHM: Unsupported plot mode: " + plotMode);
             return;
@@ -511,6 +515,31 @@ public class CentroidSupport {
 
     }
 
+    /** Pixels at or above this level count as saturated in 16 bit data. */
+    public static final float SATURATION_16BIT = 65000;
+
+    /** Pixels at or above this level count as saturated in 18 bit data. */
+    public static final float SATURATION_18BIT = 260000;
+
+    /**
+     * The level above which pixels are ignored as saturated. The bit depth is
+     * not known from the pixels alone, so it is inferred from the largest value:
+     * data that exceed 16 bit (65535) are taken as 18 bit, and data that exceed
+     * 18 bit (262143) are not raw counts of a known depth, so nothing is
+     * ignored.
+     */
+    public static float saturationLimit(float[] image) {
+        float max = Float.NEGATIVE_INFINITY;
+        for (float v : image)
+            if (v > max)
+                max = v;
+        if (max <= 65535)
+            return SATURATION_16BIT;
+        if (max <= 262143)
+            return SATURATION_18BIT;
+        return Float.POSITIVE_INFINITY;
+    }
+
     /**
      * Search the maximum image value and determine sky level & sky noise in one
      * pass.
@@ -521,6 +550,7 @@ public class CentroidSupport {
         int dimX = gs.getImageDimX();
         int dimY = gs.getImageDimY();
         float[] image = gs.getRawImageBuffer();
+        float saturation = saturationLimit(image);
 
         if (skydelta + skyband > dimX)
             myLogger.warn("findSkyandPeak: out of bounds: " + (skydelta + skyband) + " is larger than image X " + dimX);
@@ -544,7 +574,7 @@ public class CentroidSupport {
                 int imageIndex = getImageIndex(xx, yy, dimX, dimY);
                 float imageValue = image[imageIndex];
 
-                if (imageValue > 0 && imageValue < 65000) {
+                if (imageValue > 0 && imageValue < saturation) {
                     // check for the brightest/dimmest pixel that is in the
                     // central region, i.e., not in skyband or skydelta
                     if (xx > skydelta + skyband && xx < dimX - skyband - skydelta && yy > skyband + skydelta
@@ -618,28 +648,28 @@ public class CentroidSupport {
             for (int yy = 0; yy < skyband; yy++) {
 
                 v = image[getImageIndex(skydelta + xx, skydelta + yy, dimX, dimY)];
-                if (v > 0 && v < 65000) {
+                if (v > 0 && v < saturation) {
                     v -= sums[0];
                     variance[0] += v * v;
                     nSums[0]++;
                 }
 
                 v = image[getImageIndex(dimX - skydelta - xx, skydelta + yy, dimX, dimY)];
-                if (v > 0 && v < 65000) {
+                if (v > 0 && v < saturation) {
                     v -= sums[1];
                     variance[1] += v * v;
                     nSums[1]++;
                 }
 
                 v = image[getImageIndex(skydelta + xx, dimY - skydelta - yy, dimX, dimY)];
-                if (v > 0 && v < 65000) {
+                if (v > 0 && v < saturation) {
                     v -= sums[2];
                     variance[2] += v * v;
                     nSums[2]++;
                 }
 
                 v = image[getImageIndex(dimX - skydelta - xx, dimY - skydelta - yy, dimX, dimY)];
-                if (v > 0 && v < 65000) {
+                if (v > 0 && v < saturation) {
                     v -= sums[3];
                     variance[3] += v * v;
                     nSums[3]++;
@@ -831,7 +861,7 @@ public class CentroidSupport {
         for (int yy = miny; yy < maxy; yy++)
             for (int xx = minx; xx < maxx; xx++) {
 
-                int imgval = ((int) (gs.rawImageBuffer[yy * dimX + xx]) & 0xffff);
+                float imgval = gs.rawImageBuffer[yy * dimX + xx];
 
                 double delta = mean - (imgval - ovValue);
 
@@ -857,11 +887,6 @@ public class CentroidSupport {
 
             for (int yy = miny; yy < maxy; yy++)
                 for (int xx = minx; xx < maxx; xx++) {
-
-                    // Now conversion to unsigned is deadly here because one can
-                    // assume that we have a mean of 0 in the short buffer by
-                    // now.
-                    // this is a real deficiency here.
 
                     float imgval = gs.rawImageBuffer[yy * dimX + xx];
 

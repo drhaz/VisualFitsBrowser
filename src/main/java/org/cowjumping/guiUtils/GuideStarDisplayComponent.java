@@ -10,8 +10,10 @@ import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
 import java.awt.geom.Point2D;
+import java.awt.color.ColorSpace;
 import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
+import java.awt.image.ComponentColorModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.WritableRaster;
 import java.util.Vector;
@@ -20,9 +22,10 @@ import java.util.Vector;
  * A component that is designed to draw guide star video data, with an overlay
  * of a mean central position and a current position.
  * 
- * Data are internally stored in an unsigned short BufferedImage. New video
- * images are accepted as either short[] or float[] arrays. Other data types can
- * easily be added.
+ * Data are internally stored in a float BufferedImage, so the display is not
+ * limited to 16 bit data: 18 bit, signed and floating point images work as
+ * well. New video images are accepted as either short[] (interpreted as
+ * unsigned) or float[] arrays. Other data types can easily be added.
  * 
  * The class can also mark other data points in the video.
  * 
@@ -161,8 +164,7 @@ public class GuideStarDisplayComponent extends
 				RawImage = null;
 			}
 
-			RawImage = new BufferedImage(imageX, imageY,
-					BufferedImage.TYPE_USHORT_GRAY);
+			RawImage = createFloatImage(imageX, imageY);
 
 			// Recalculate the image magnification operators
 
@@ -179,6 +181,18 @@ public class GuideStarDisplayComponent extends
 			} else
 				myMagnification = null;
 		}
+	}
+
+	/**
+	 * Create a single band float image. Unlike TYPE_USHORT_GRAY it holds any
+	 * pixel value, e.g. 18 bit data, without wrapping around at 65535.
+	 */
+	static BufferedImage createFloatImage(int width, int height) {
+		ComponentColorModel cm = new ComponentColorModel(
+				ColorSpace.getInstance(ColorSpace.CS_GRAY), false, false,
+				Transparency.OPAQUE, DataBuffer.TYPE_FLOAT);
+		WritableRaster raster = cm.createCompatibleWritableRaster(width, height);
+		return new BufferedImage(cm, raster, false, null);
 	}
 
 	public void updateObjectCenter(float centerX, float centerY, float fwhm) {
@@ -380,8 +394,10 @@ public class GuideStarDisplayComponent extends
 	 */
 	private void updateImage(short[] data, int imageX, int imageY) {
 
-		WritableRaster ras = RawImage.getRaster();
-		ras.setDataElements(0, 0, imageX, imageY, data);
+		float[] values = new float[imageX * imageY];
+		for (int ii = 0; ii < values.length; ii++)
+			values[ii] = data[ii] & 0xffff;
+		updateImage(values, imageX, imageY);
 
 	}
 
@@ -394,12 +410,7 @@ public class GuideStarDisplayComponent extends
 	 */
 
 	private void updateImage(float[] data, int imageX, int imageY) {
-		DataBuffer db = RawImage.getRaster().getDataBuffer();
-
-		// convert pixel by pixel to shorts. Not that fastest way of doing this!
-		for (int ii = 0; ii < imageX * imageY; ii++)
-
-			db.setElemFloat(ii, data[ii]);
+		RawImage.getRaster().setSamples(0, 0, imageX, imageY, 0, data);
 	}
 
 	/**
@@ -451,9 +462,9 @@ public class GuideStarDisplayComponent extends
 
 		if (x < 0 || x >= imageX || y < 0 || y >= imageY)
 			return;
-		int val = 0;
+		float val = 0;
 		if (RawImage != null)
-			val = (int) (RawImage.getRaster().getSample(x, y, 0) & 0xffff);
+			val = RawImage.getRaster().getSampleFloat(x, y, 0);
 
 
 
@@ -477,13 +488,9 @@ public class GuideStarDisplayComponent extends
 
 		} else {
 
-			DataBuffer db = this.RawImage.getRaster().getDataBuffer();
-			outData = new float[RawImage.getWidth() * RawImage.getHeight()];
+			outData = this.RawImage.getRaster().getSamples(0, 0,
+					RawImage.getWidth(), RawImage.getHeight(), 0, (float[]) null);
 
-			for (int ii = 0; ii < outData.length; ii++) {
-				outData[ii] = (short) Math.round(db.getElemFloat(ii));
-			}
-			
 			ImageContainer tempgs = new ImageContainer();
 			tempgs.setImage(outData, RawImage.getWidth(), RawImage.getHeight());
 			CentroidSupport.findSkyandPeak(tempgs, 3, 1);

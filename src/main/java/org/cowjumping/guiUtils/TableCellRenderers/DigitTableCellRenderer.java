@@ -23,7 +23,7 @@ public class DigitTableCellRenderer extends DefaultTableCellRenderer {
       boolean isSelected, boolean hasFocus, int row, int column) {
     // System.out.println("value is " + value);
     if (value == null) {
-      value = new Double(0.0);
+      value = Double.valueOf(0.0);
     }
     value = formatter.format(value);
     JLabel renderer = (JLabel) super.getTableCellRendererComponent(table,
