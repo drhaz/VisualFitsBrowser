@@ -8,6 +8,8 @@ Entries before 1.10.4 were reconstructed from the git history.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-08
+
 ### Added
 - Imexam `y` key: line profile along y.
 - Imexam `v` key: press at a start and an end position to plot a line profile
