@@ -55,7 +55,7 @@ jobs:
       - name: Build API documentation
         run: |
           mvn -B -q javadoc:javadoc
-          cp -r target/site/apidocs site/api
+          cp -r target/reports/apidocs site/api
 
       - uses: actions/upload-pages-artifact@v3
         with:
